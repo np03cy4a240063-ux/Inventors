@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustGate — Phase 1 Domain Assessment Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">TG</div>
+        <div>
+          <h1>TrustGate</h1>
+          <p class="subtitle">Domain &amp; Security Assessment Platform</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="{{ url_for('overview') }}" class="nav-link">Overview</a>
+        <a href="{{ url_for('assess_workspace') }}" class="nav-link active">New Assessment</a>
+      </nav>
+
+      <div class="topbar-user">
+        {% if current_user %}
+          <span class="pill pill-accent">Signed in: {{ current_user.username }}</span>
+          <form method="post" action="{{ url_for('logout') }}">
+            <button type="submit" class="btn btn-secondary btn-sm">Sign Out</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid" data-initial-mode="{{ initial_mode or 'domain' }}">
+    <section class="card scan-panel">
+      <div class="mode-switcher" role="tablist" aria-label="Assessment Workflow">
+        <button type="button" id="mode-domain-btn" class="mode-tab active" data-mode="domain">
+          Domain Assessment (WHOIS · DNS · Subdomains · IP)
+        </button>
+        <button type="button" id="mode-web-btn" class="mode-tab" data-mode="web">
+          Website Assessment (DVWA · Security Headers · Cookie Security)
+        </button>
+      </div>
+
+      <form id="scan-form" class="scan-form" autocomplete="off">
+        <div class="scan-input-wrap">
+          <label for="domain-input" class="sr-only">Target Domain or URL</label>
+          <input
+            id="domain-input"
+            name="domain"
+            type="text"
+            placeholder="Enter an authorised domain (e.g., example.com)"
+            required
+          />
+          <button id="scan-btn" type="submit" class="btn btn-primary">
+            Run Domain Assessment
+          </button>
+          <button id="export-btn" type="button" class="btn btn-secondary" disabled>
+            Export JSON
+          </button>
+        </div>
+        <div class="scan-helpers">
+          <div id="domain-quick-targets" class="quick-targets">
+            <span>Demo domain targets:</span>
+            <button type="button" class="chip" data-mode="domain" data-target="example.com">example.com</button>
+            <button type="button" class="chip" data-mode="domain" data-target="owasp.org">owasp.org</button>
+            <button type="button" class="chip" data-mode="domain" data-target="python.org">python.org</button>
+          </div>
+          <div id="web-quick-targets" class="quick-targets hidden">
+            <span>Local practice targets:</span>
+            <button type="button" class="chip" data-mode="web" data-target="http://localhost/dvwa/">http://localhost/dvwa/</button>
+            <button type="button" class="chip" data-mode="web" data-target="http://localhost/dvwa/login.php">http://localhost/dvwa/login.php</button>
+          </div>
+          <p class="scope-note">
+            Only assess targets you own or are explicitly authorised to test.
+          </p>
+        </div>
+      </form>
+      <div id="status-banner" class="status-banner hidden" role="status"></div>
+    </section>
+
+    <div class="layout-columns">
+      <div class="primary-column">
+        <section id="empty-state" class="card empty-state">
+          <h2>Ready for Domain Assessment</h2>
+          <p>
+            Enter a domain above to run all four supervisor-specified tools and inspect the live results:
+          </p>
+          <div class="tool-overview-grid">
+            <div class="mini-card">
+              <strong>1. Domain Info &amp; Expiry</strong>
+              <span>WHOIS registration &amp; expiry tracking via <code>python-whois</code></span>
+            </div>
+            <div class="mini-card">
+              <strong>2. DNS Records</strong>
+              <span>A, AAAA, MX, TXT, NS &amp; CNAME queries via <code>dnspython</code></span>
+            </div>
+            <div class="mini-card">
+              <strong>3. Subdomain Discovery</strong>
+              <span>Subfinder / Sublist3r + Certificate Transparency &amp; DNS checks</span>
+            </div>
+            <div class="mini-card">
+              <strong>4. IP Resolution</strong>
+              <span>IPv4 / IPv6 &amp; PTR lookup via <code>socket</code> + <code>dnspython</code></span>
+            </div>
+          </div>
+        </section>
+
+        <div id="results-root" class="hidden">
+          <section class="meta-bar">
+            <div>
+              <span class="meta-label">Target:</span>
+              <strong id="meta-domain">—</strong>
+            </div>
+            <div class="meta-right">
+              <span id="meta-scanned-at">—</span>
+              <span id="meta-duration" class="pill pill-neutral">—</span>
+            </div>
+          </section>
+
+          <section class="summary-grid">
+            <article class="card kpi-card">
+              <span class="kpi-label">Domain Expiry</span>
+              <strong id="kpi-expiry" class="kpi-value">—</strong>
+              <span id="kpi-expiry-sub" class="kpi-sub">—</span>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">DNS Records</span>
+              <strong id="kpi-dns" class="kpi-value">0</strong>
+              <span class="kpi-sub">A, AAAA, MX, TXT, NS, CNAME</span>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Subdomains</span>
+              <strong id="kpi-subdomains" class="kpi-value">0</strong>
+              <span id="kpi-subdomains-sub" class="kpi-sub">—</span>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Resolved IPs</span>
+              <strong id="kpi-ips" class="kpi-value">0</strong>
+              <span id="kpi-ips-sub" class="kpi-sub">—</span>
+            </article>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Assessment Findings</h2>
+              <span class="tech-tag">Automated Summary</span>
+            </div>
+            <div id="findings-list" class="findings-list"></div>
+          </section>
+
+          <!-- Tool 1: Domain Information & Expiry -->
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>1. Domain Information &amp; Expiry</h2>
+                <p class="card-desc">Registration metadata, registrar, nameservers, and expiry calculation</p>
+              </div>
+              <span class="tech-tag">python-whois</span>
+            </div>
+            <div id="whois-body"></div>
+          </section>
+
+          <!-- Tool 2: DNS Records -->
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>2. DNS Records</h2>
+                <p class="card-desc">Authoritative query results for A, AAAA, MX, TXT, NS, and CNAME</p>
+              </div>
+              <span class="tech-tag">dnspython</span>
+            </div>
+            <div id="dns-body"></div>
+          </section>
+
+          <!-- Tool 3: Subdomain Discovery -->
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>3. Subdomain Discovery</h2>
+                <p class="card-desc">Discovered subdomains across passive &amp; active engines</p>
+              </div>
+              <span class="tech-tag">Subfinder / Sublist3r + crt.sh + dnspython</span>
+            </div>
+            <div id="subdomain-engines" class="engine-strip"></div>
+            <div class="table-filter-row">
+              <input id="subdomain-filter" type="search" placeholder="Filter discovered subdomains..." />
+              <span id="subdomain-showing" class="muted"></span>
+            </div>
+            <div id="subdomain-body"></div>
+          </section>
+
+          <!-- Tool 4: IP Address Resolution -->
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>4. IP Address Resolution</h2>
+                <p class="card-desc">IPv4/IPv6 resolution comparison and reverse DNS (PTR) lookup</p>
+              </div>
+              <span class="tech-tag">socket + dnspython</span>
+            </div>
+            <div id="ip-body"></div>
+          </section>
+        </div>
+
+        <div id="web-results-root" class="hidden">
+          <section class="meta-bar">
+            <div>
+              <span class="meta-label">Web Target:</span>
+              <strong id="web-meta-url">—</strong>
+              <span id="web-meta-ips" class="pill pill-neutral" style="margin-left: 8px;">—</span>
+            </div>
+            <div class="meta-right">
+              <span id="web-meta-scanned-at">—</span>
+              <span id="web-meta-duration" class="pill pill-neutral">—</span>
+            </div>
+          </section>
+
+          <section class="summary-grid">
+            <article class="card kpi-card">
+              <span class="kpi-label">HTTP Status</span>
+              <strong id="web-kpi-status" class="kpi-value">—</strong>
+              <span id="web-kpi-https" class="kpi-sub">—</span>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Security Headers</span>
+              <strong id="web-kpi-headers" class="kpi-value">0 / 6</strong>
+              <span class="kpi-sub">Present / Expected headers</span>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Cookies Inspected</span>
+              <strong id="web-kpi-cookies" class="kpi-value">0</strong>
+              <span id="web-kpi-cookies-sub" class="kpi-sub">—</span>
+            </article>
+            <article class="card kpi-card">
+              <span class="kpi-label">Findings (H / M / L)</span>
+              <strong id="web-kpi-findings" class="kpi-value">0 / 0 / 0</strong>
+              <span class="kpi-sub">Prioritized by severity</span>
+            </article>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2>Website Assessment Findings &amp; Remediation</h2>
+              <span class="tech-tag">Prioritized Summary</span>
+            </div>
+            <div id="web-findings-list" class="findings-list"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>1. HTTP Security Headers Assessment</h2>
+                <p class="card-desc">Response headers, transport enforcement, and server header disclosures</p>
+              </div>
+              <span class="tech-tag">requests</span>
+            </div>
+            <div id="web-headers-body"></div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2>2. Cookie Security Assessment</h2>
+                <p class="card-desc">Inspection of HttpOnly, Secure, and SameSite attributes on Set-Cookie headers</p>
+              </div>
+              <span class="tech-tag">requests</span>
+            </div>
+            <div id="web-cookies-body"></div>
+          </section>
+        </div>
+      </div>
+
+      <aside class="sidebar-column">
+        <section class="card history-card">
+          <div class="card-header">
+            <h2>Recent Scans</h2>
+            <span class="tech-tag">SQLite</span>
+          </div>
+          <div id="history-list" class="history-list">
+            {% if recent_scans %}
+              {% for scan in recent_scans %}
+                <button type="button" class="history-item" data-scan-id="{{ scan.id }}">
+                  <div class="history-top">
+                    <strong>{{ scan.domain }}</strong>
+                    {% if scan.assessment_type == 'web' %}
+                      <span class="pill pill-accent">Web · {{ scan.expiry_state }}</span>
+                    {% else %}
+                      <span class="pill pill-neutral">{{ scan.expiry_state }}</span>
+                    {% endif %}
+                  </div>
+                  <div class="history-meta">
+                    <span>{{ scan.scanned_at }}</span>
+                    {% if scan.assessment_type == 'web' %}
+                      <span>Findings — High: {{ scan.findings_high }} · Med: {{ scan.findings_medium }}</span>
+                    {% else %}
+                      <span>DNS: {{ scan.dns_records_count }} · Sub: {{ scan.subdomains_count }} · IP: {{ scan.ip_addresses_count }}</span>
+                    {% endif %}
+                  </div>
+                </button>
+              {% endfor %}
+            {% else %}
+              <p class="muted">No scans saved yet. Run your first domain assessment.</p>
+            {% endif %}
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  {% if initial_report %}
+    <script id="initial-report" type="application/json">{{ initial_report | tojson }}</script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
