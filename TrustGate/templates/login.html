@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — TrustGate</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="auth-body">
+  <main class="auth-shell">
+    <section class="card auth-card">
+      <div class="auth-brand">
+        <div class="brand-badge">TG</div>
+        <div>
+          <h1>TrustGate</h1>
+          <p class="subtitle">Authorised Domain &amp; Security Assessment</p>
+        </div>
+      </div>
+
+      <h2>Sign in to your account</h2>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <form method="post" action="{{ url_for('login') }}" class="auth-form">
+        {% if next_url %}
+          <input type="hidden" name="next" value="{{ next_url }}" />
+        {% endif %}
+
+        <div class="field">
+          <label for="identifier">Username or Email</label>
+          <input
+            id="identifier"
+            name="identifier"
+            type="text"
+            value="{{ identifier or '' }}"
+            placeholder="e.g. apekshya or user@example.com"
+            required
+            autofocus
+          />
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            placeholder="Enter your password"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+
+      <p class="auth-footer">
+        Don't have an account yet?
+        <a href="{{ url_for('register') }}">Create an account</a>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overview — TrustGate</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">TG</div>
+        <div>
+          <h1>TrustGate</h1>
+          <p class="subtitle">Domain &amp; Security Assessment Platform</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="{{ url_for('overview') }}" class="nav-link active">Overview</a>
+        <a href="{{ url_for('assess_workspace') }}" class="nav-link">New Assessment</a>
+      </nav>
+
+      <div class="topbar-user">
+        <span class="pill pill-accent">Signed in: {{ current_user.username }}</span>
+        <form method="post" action="{{ url_for('logout') }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Sign Out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack">
+          {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="card overview-hero">
+      <div>
+        <h2>Security Assessment Overview</h2>
+        <p class="card-desc">
+          Real metrics aggregated from your saved SQLite assessments.
+          {% if stats.last_scan_at %}
+            Last scan recorded: <strong>{{ stats.last_scan_at }}</strong>
+          {% else %}
+            No assessments recorded yet.
+          {% endif %}
+        </p>
+      </div>
+      <div class="overview-actions">
+        <a href="{{ url_for('assess_workspace', mode='domain') }}" class="btn btn-primary">
+          + Domain Assessment
+        </a>
+        <a href="{{ url_for('assess_workspace', mode='web') }}" class="btn btn-secondary">
+          + Website Assessment (DVWA)
+        </a>
+      </div>
+    </section>
+
+    <section class="summary-grid">
+      <article class="card kpi-card">
+        <span class="kpi-label">Total Assessments</span>
+        <strong class="kpi-value">{{ stats.total_scans }}</strong>
+        <span class="kpi-sub">Domain: {{ stats.domain_scans_count }} · Website: {{ stats.web_scans_count }} ({{ stats.unique_targets }} target(s))</span>
+      </article>
+      <article class="card kpi-card">
+        <span class="kpi-label">High / Medium Findings</span>
+        <strong class="kpi-value">{{ stats.total_high_findings }} / {{ stats.total_medium_findings }}</strong>
+        <span class="kpi-sub">Accumulated across saved scans</span>
+      </article>
+      <article class="card kpi-card">
+        <span class="kpi-label">DNS Records Collected</span>
+        <strong class="kpi-value">{{ stats.total_dns_records }}</strong>
+        <span class="kpi-sub">A, AAAA, MX, TXT, NS, CNAME</span>
+      </article>
+      <article class="card kpi-card">
+        <span class="kpi-label">Subdomains &amp; IPs</span>
+        <strong class="kpi-value">{{ stats.total_subdomains }} / {{ stats.total_ips }}</strong>
+        <span class="kpi-sub">Discovered subdomains / resolved IPs</span>
+      </article>
+    </section>
+
+    {% if stats.expiry_breakdown %}
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Domain Registration Status Breakdown</h2>
+            <p class="card-desc">Count of saved assessments grouped by WHOIS expiry state</p>
+          </div>
+          <span class="tech-tag">SQLite Live Aggregate</span>
+        </div>
+        <div class="tag-list" style="margin-top: 0;">
+          {% for state, count in stats.expiry_breakdown.items() %}
+            {% if state == 'Valid' %}
+              <span class="pill pill-ok">{{ state }}: {{ count }}</span>
+            {% elif state == 'Expiring Soon' %}
+              <span class="pill pill-medium">{{ state }}: {{ count }}</span>
+            {% elif state == 'Expired' %}
+              <span class="pill pill-high">{{ state }}: {{ count }}</span>
+            {% else %}
+              <span class="pill pill-neutral">{{ state }}: {{ count }}</span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Recent Saved Assessments</h2>
+          <p class="card-desc">Click any saved assessment to inspect full Domain or Website findings</p>
+        </div>
+        <span class="tech-tag">{{ recent_scans | length }} shown</span>
+      </div>
+
+      {% if recent_scans %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Target</th>
+                <th>Workflow</th>
+                <th>Status</th>
+                <th>DNS Records</th>
+                <th>Subdomains</th>
+                <th>IPs</th>
+                <th>Findings (H / M)</th>
+                <th>Scanned At</th>
+                <th>Report</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for scan in recent_scans %}
+                <tr>
+                  <td><strong>{{ scan.domain }}</strong></td>
+                  <td>
+                    {% if scan.assessment_type == 'web' %}
+                      <span class="pill pill-accent">Website</span>
+                    {% else %}
+                      <span class="pill pill-neutral">Domain</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if scan.expiry_state == 'Valid' %}
+                      <span class="pill pill-ok">{{ scan.expiry_state }}</span>
+                    {% elif scan.expiry_state == 'Expiring Soon' %}
+                      <span class="pill pill-medium">{{ scan.expiry_state }}</span>
+                    {% elif scan.expiry_state == 'Expired' %}
+                      <span class="pill pill-high">{{ scan.expiry_state }}</span>
+                    {% else %}
+                      <span class="pill pill-neutral">{{ scan.expiry_state or 'Unavailable' }}</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ scan.dns_records_count }}</td>
+                  <td>{{ scan.subdomains_count }}</td>
+                  <td>{{ scan.ip_addresses_count }}</td>
+                  <td>{{ scan.findings_high }} / {{ scan.findings_medium }}</td>
+                  <td class="muted">{{ scan.scanned_at }}</td>
+                  <td>
+                    <a class="btn btn-secondary btn-sm" href="{{ url_for('assess_workspace', scan_id=scan.id) }}">
+                      Open Report
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="notice-box">
+          You have not run any domain assessments yet. Click <strong>Start New Assessment</strong> above to scan your first authorised target.
+        </div>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
